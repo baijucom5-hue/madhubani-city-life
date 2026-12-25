@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Madhubani City Life — Browser Game</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,Arial;color:#fff}
+  #game{position:fixed;inset:0} canvas{display:block}
+  #hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+  .pill{background:#101820cc;border:1px solid #ffffff33;border-radius:12px;padding:8px 11px;font-size:13px;backdrop-filter:blur(8px)}
+  #help{position:fixed;left:12px;bottom:12px;max-width:300px}
+  #status{position:fixed;top:62px;left:12px}
+  #touch{position:fixed;inset:auto 14px 18px auto;display:none;gap:8px;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);touch-action:none}
+  .ctrl{border:1px solid #ffffff66;background:#142431cc;color:white;border-radius:14px;font-size:20px;touch-action:none}
+  #touch .up{grid-column:2;grid-row:1} #touch .left{grid-column:1;grid-row:2} #touch .down{grid-column:2;grid-row:2} #touch .right{grid-column:3;grid-row:2}
+  #actions{position:fixed;right:14px;bottom:150px;display:none;gap:8px;flex-direction:column}
+  #actions button{padding:12px;border-radius:50%;width:58px;height:58px}
+  #start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#07131dcc,#07131df0);padding:22px;text-align:center}
+  #start .panel{max-width:440px;background:#172632;border:1px solid #ffffff33;border-radius:20px;padding:24px}
+  #start h1{margin:0 0 8px;font-size:28px} #start p{line-height:1.5;color:#d6e0e7}
+  #start button{background:#f0b429;color:#17202a;border:0;border-radius:12px;padding:13px 22px;font-weight:800;font-size:16px}
+  @media (pointer:coarse){#touch,#actions{display:grid}#actions{display:flex}#help{max-width:190px;font-size:11px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="pill"><b>मधुबनी सिटी लाइफ</b><br><span id="mode">पैदल • फ्री एक्सप्लोर</span></div>
+  <div class="pill">₹ <span id="cash">500</span> &nbsp;|&nbsp; <span id="clock">दिन</span></div>
+</div>
+<div id="status" class="pill">मिशन: शहर घूमो और मधुबनी चौक खोजो</div>
+<div id="help" class="pill">कंट्रोल: WASD / Arrow Keys से चलें · माउस से कैमरा घुमाएँ · मोबाइल पर स्क्रीन के बटन दबाएँ</div>
+<div id="touch">
+  <button class="ctrl up" data-key="ArrowUp">▲</button>
+  <button class="ctrl left" data-key="ArrowLeft">◀</button>
+  <button class="ctrl down" data-key="ArrowDown">▼</button>
+  <button class="ctrl right" data-key="ArrowRight">▶</button>
+</div>
+<div id="actions"><button class="ctrl" id="jump">⤒</button><button class="ctrl" id="interact">E</button></div>
+<div id="start"><div class="panel"><h1>मधुबनी सिटी लाइफ</h1><p>तुम्हारा अपना 3D ओपन-वर्ल्ड शहर। सड़कों, बाजार, रेलवे स्टेशन और मिथिला-प्रेरित इमारतों के बीच घूमो। यह पहला playable prototype है।</p><p><b>मोबाइल और कंप्यूटर दोनों के लिए</b></p><button id="play">गेम शुरू करें</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8fc4df); scene.fog=new THREE.Fog(0x8fc4df,75,220);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xeaf7ff,0x65704b,2));
+const sun=new THREE.DirectionalLight(0xfff1d1,2.2); sun.position.set(-35,65,25); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); scene.add(sun);
+const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,roughness});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(420,420),mat(0x71945d)); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const roadMat=mat(0x30363b), lineMat=mat(0xf3e8b5), sidewalkMat=mat(0xb9b5a6);
+function road(x,z,w,d){let m=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),roadMat);m.position.set(x,.07,z);m.receiveShadow=true;scene.add(m);
+  if(w>d){for(let k=-w/2+5;k<w/2-3;k+=9){let l=new THREE.Mesh(new THREE.BoxGeometry(3,.025,.16),lineMat);l.position.set(x+k,.14,z);scene.add(l)}}
+  else{for(let k=-d/2+5;k<d/2-3;k+=9){let l=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,3),lineMat);l.position.set(x,.14,z+k);scene.add(l)}}
+}
+road(0,0,420,13);road(0,0,13,420);road(0,58,420,10);road(-68,-42,10,180);road(72,38,10,180);
+function building(x,z,w,d,h,color,label=''){
+ const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;g.add(body);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w+1,.45,d+1),mat(0x8b4d35));roof.position.y=h+.2;g.add(roof);
+ for(let y=2;y<h-1;y+=3)for(let xx=-w/2+1.2;xx<w/2-0.5;xx+=2.5){let win=new THREE.Mesh(new THREE.BoxGeometry(.9,1.2,.08),mat(0x28475a));win.position.set(xx,y,d/2+.045);g.add(win)}
+ if(label){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#fff4d6';ctx.fillRect(0,0,512,128);ctx.fillStyle='#7b251d';ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.fillText(label,256,82);const tex=new THREE.CanvasTexture(c);const sign=new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w,13),2.5),new THREE.MeshBasicMaterial({map:tex}));sign.position.set(0,Math.min(h-1,5),d/2+.1);g.add(sign)}
+ g.position.set(x,0,z);scene.add(g);
+}
+const colors=[0xe5b86b,0xd88969,0xe7d7a8,0x9fb8a2,0xd9a5a1,0xc7b5dc];
+for(let x=-180;x<=180;x+=24)for(let z=-180;z<=180;z+=24){
+ if(Math.abs(x)<13||Math.abs(z)<13||Math.abs(z-58)<10||Math.abs(x+68)<10||Math.abs(x-72)<10)continue;
+ const w=10+Math.random()*6,d=10+Math.random()*6,h=7+Math.random()*19;
+ building(x+(Math.random()-.5)*4,z+(Math.random()-.5)*4,w,d,h,colors[Math.floor(Math.random()*colors.length)]);
+}
+building(23,22,22,15,13,0xe8c47a,'मधुबनी बाजार');
+building(-25,-25,20,16,17,0xd5d2c5,'सदर अस्पताल');
+building(28,-48,24,16,12,0xe0b77d,'रेलवे स्टेशन');
+building(-40,82,24,18,15,0xd7b0a0,'मिथिला चौक');
+// Trees
+for(let i=0;i<95;i++){let x=(Math.random()-.5)*360,z=(Math.random()-.5)*360;if(Math.abs(x)<10||Math.abs(z)<10)continue;
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,2.5,7),mat(0x765034));trunk.position.set(x,1.25,z);trunk.castShadow=true;scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.8,8,7),mat([0x3f7948,0x548b4c,0x668d43][i%3]));crown.position.set(x,3.5,z);crown.castShadow=true;scene.add(crown);
+}
+// Player: simple stylized human
+const player=new THREE.Group();
+const shirt=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),mat(0x245b83));shirt.position.y=1.35;shirt.castShadow=true;player.add(shirt);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),mat(0xb97952));head.position.y=2.25;player.add(head);
+const legs=new THREE.Group();player.add(legs);
+for(let x of [-.22,.22]){let leg=new THREE.Mesh(new THREE.BoxGeometry(.22,.85,.25),mat(0x242b36));leg.position.set(x,.48,0);legs.add(leg)}
+player.position.set(0,0,20);scene.add(player);
+// A few parked cars
+const cars=[];
+function car(x,z,color){let g=new THREE.Group();let base=new THREE.Mesh(new THREE.BoxGeometry(2.4,.8,4.4),mat(color));base.position.y=.75;base.castShadow=true;g.add(base);let top=new THREE.Mesh(new THREE.BoxGeometry(1.8,.85,2.2),mat(0x91b8c9));top.position.set(0,1.45,-.25);g.add(top);
+ for(let sx of [-1,1])for(let sz of [-1,1]){let wh=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,12),mat(0x17191c));wh.rotation.z=Math.PI/2;wh.position.set(sx*1.18,.4,sz*1.4);g.add(wh)}
+ g.position.set(x,0,z);scene.add(g);cars.push(g)}
+car(12,25,0xb52f2f);car(-17,24,0xe6d7b5);car(18,-13,0x285b9a);car(-20,-15,0x34383c);
+const keys={};let yaw=0,camDist=8,started=false,velocityY=0,onGround=true;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')jump()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key.toLowerCase();b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.querySelector('#jump').addEventListener('pointerdown',jump);
+function jump(){if(onGround){velocityY=7;onGround=false}}
+let dragging=false,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX}});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.006;lastX=e.clientX}});
+document.querySelector('#interact').addEventListener('click',()=>{document.querySelector('#status').textContent='मिशन: मधुबनी बाजार में आपका स्वागत है! अगला अपडेट: मिशन और वाहन'});
+const clockEl=document.querySelector('#clock');
+function animate(){
+ requestAnimationFrame(animate); if(!started){renderer.render(scene,camera);return}
+ const forward=(keys.w||keys.arrowup||keys.arrowup)?1:0,back=(keys.s||keys.arrowdown)?1:0,left=(keys.a||keys.arrowleft)?1:0,right=(keys.d||keys.arrowright)?1:0;
+ const move=forward-back,turn=right-left; yaw-=turn*.045;
+ const speed=(keys.shift? .22:.13);player.position.x+=Math.sin(yaw)*move*speed;player.position.z+=Math.cos(yaw)*move*speed;
+ if(move)player.rotation.y=yaw;
+ velocityY-=.22;player.position.y+=velocityY*.06;if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-195,195);player.position.z=THREE.MathUtils.clamp(player.position.z,-195,195);
+ const target=new THREE.Vector3(player.position.x,player.position.y+1.5,player.position.z);
+ const offset=new THREE.Vector3(Math.sin(yaw)*camDist,4.2,Math.cos(yaw)*camDist);
+ camera.position.lerp(target.clone().add(offset),.12);camera.lookAt(target);
+ clockEl.textContent='मधुबनी';renderer.render(scene,camera);
+}
+animate();
+document.querySelector('#play').onclick=()=>{started=true;document.querySelector('#start').style.display='none';};
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>

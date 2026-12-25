@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Madhubani City Life</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+    </style>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <script>
+        // सीन, कैमरा और रेंडरर सेटअप
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xa0a0a0); // हल्का स्लेटी बैकग्राउंड
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 10000);
+        camera.position.set(0, 100, 200);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // रोशनी (Lights)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(100, 200, 100);
+        scene.add(dirLight);
+
+        // ज़मीन का एक बेस प्लेन
+        const groundGeo = new THREE.PlaneGeometry(2000, 2000);
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x999999 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // GeoJSON डेटा लोड करना
+        fetch('madhubani_map.geojson')
+            .then(response => response.json())
+            .then(data => {
+                data.features.forEach(feature => {
+                    if (feature.geometry.type === "LineString") {
+                        // सड़कों के लिए लाइनें (Roads)
+                        const points = feature.geometry.coordinates.map(coord => {
+                            return new THREE.Vector3(coord[0] * 1000, 0.5, -coord[1] * 1000); // स्केल एडजस्टमेंट
+                        });
+                        const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+                        const lineMat = new THREE.LineBasicMaterial({ color: 0x333333, linewidth: 3 });
+                        const line = new THREE.Line(lineGeo, lineMat);
+                        scene.add(line);
+                    } else if (feature.geometry.type === "Polygon") {
+                        // बिल्डिंग्स के लिए ब्लॉक्स (Buildings)
+                        const geometry = new THREE.BoxGeometry(2, 5, 2);
+                        const material = new THREE.MeshLambertMaterial({ color: 0xD2B48C });
+                        const cube = new THREE.Mesh(geometry, material);
+                        
+                        const firstCoord = feature.geometry.coordinates[0][0];
+                        cube.position.set(firstCoord[0] * 1000, 2.5, -firstCoord[1] * 1000);
+                        scene.add(cube);
+                    }
+                });
+            })
+            .catch(error => console.log('Map load error:', error));
+
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // विंडो साइज़ बदलने पर रिस्पॉन्सिव बनाना
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
